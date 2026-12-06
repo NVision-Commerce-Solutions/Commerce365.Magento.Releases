@@ -1,4 +1,4 @@
-name: Publish latest release to GitHub Packages (BC apps)
+name: Publish release to GitHub Packages (BC apps)
 
 on:
   workflow_dispatch:
@@ -81,8 +81,15 @@ jobs:
           </package>
           "@
           Set-Content package/package.nuspec $nuspec -Encoding utf8
-          nuget pack package/package.nuspec -OutputDirectory out -NoPackageAnalysis
+          nuget pack package/package.nuspec -OutputDirectory "$PWD\out" -NoPackageAnalysis
+          if ($LASTEXITCODE -ne 0) { throw "nuget pack failed" }
 
       - name: Push to GitHub Packages
         run: |
-          dotnet nuget push "out/*.nupkg" --source $env:FEED_URL --api-key $env:GH_TOKEN --skip-duplicate
+          $packages = Get-ChildItem "$PWD\out" -Filter *.nupkg -ErrorAction SilentlyContinue
+          if (-not $packages) { throw "No .nupkg found in $PWD\out - check the 'Create package' step log" }
+          foreach ($pkg in $packages) {
+            Write-Host "Pushing $($pkg.Name)"
+            dotnet nuget push $pkg.FullName --source $env:FEED_URL --api-key $env:GH_TOKEN --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { throw "Push of $($pkg.Name) failed" }
+          }
