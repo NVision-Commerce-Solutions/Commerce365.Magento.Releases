@@ -1,90 +1,88 @@
-name: Publish Release ZIP as GitHub NuGet (Org feed)
+name: Publish latest release to GitHub Packages (BC apps)
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (leave empty for the latest release)"
+        required: false
+        default: ""
 
 permissions:
-  contents: read
-  packages: write
+  contents: read   # read the release and download its assets
+  packages: write  # push to the organisation's NuGet feed
 
-concurrency:
-  group: nuget-publish-${{ github.event.release.tag_name || 'manual' }}
-  cancel-in-progress: false
+env:
+  # Package name in GitHub Packages. Defaults to the repository name; change if you like.
+  PACKAGE_ID: ${{ github.event.repository.name }}
+  FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
-  pack_and_push:
+  publish:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
 
     steps:
-      - name: Checkout repository (for nuspec)
-        uses: actions/checkout@v4
-
-      - name: Resolve release tag + version
-        id: rel
-        shell: pwsh
+      - name: Resolve release tag
+        id: release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if ($env:EVENT_TAG) {
-            $tag = $env:EVENT_TAG
-          } else {
-            $tag = (gh release view --repo "$env:GITHUB_REPOSITORY" --json tagName -q ".tagName").Trim()
+          $tag = $env:INPUT_TAG
+          if (-not $tag) {
+            # "Latest" release = newest non-draft, non-prerelease release
+            $tag = gh release view --repo '${{ github.repository }}' --json tagName --jq .tagName
           }
-          if (-not $tag) { throw "Unable to determine release tag." }
-
-          $version = $tag.TrimStart("v")
-          Write-Host "Release tag:   $tag"
-          Write-Host "NuGet version: $version"
-
+          if (-not $tag) { throw "No release found in ${{ github.repository }}" }
+          $version = $tag -replace '^v', ''   # v1.2.3 -> 1.2.3
           "tag=$tag"         >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Publishing release $tag as package version $version"
 
-      - name: Download release zip asset(s)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.rel.outputs.tag }}
+      - name: Download and extract the release zip
         run: |
-          New-Item -ItemType Directory -Force -Path "staging\release" | Out-Null
-          gh release download "$env:TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "*.zip" --dir "staging\release"
-          if ($LASTEXITCODE -ne 0) { throw "Download failed for release $env:TAG." }
+          gh release download '${{ steps.release.outputs.tag }}' --repo '${{ github.repository }}' --pattern '*.zip' --dir download
+          $zips = Get-ChildItem download -Filter *.zip
+          if (-not $zips) { throw "Release ${{ steps.release.outputs.tag }} has no .zip asset" }
 
-          $zips = Get-ChildItem "staging\release" -Filter *.zip
-          if ($zips.Count -eq 0) { throw "No .zip assets found on release $env:TAG." }
-
-          New-Item -ItemType Directory -Force -Path "staging\apps" | Out-Null
           foreach ($zip in $zips) {
-            Write-Host "Extracting: $($zip.Name)"
-            Expand-Archive -Path $zip.FullName -DestinationPath "staging\apps" -Force
+            Expand-Archive $zip.FullName -DestinationPath "extracted/$($zip.BaseName)" -Force
           }
 
-          $apps = Get-ChildItem "staging\apps" -Recurse -Filter *.app
-          if ($apps.Count -eq 0) { throw "No .app files found after extraction." }
-          $apps | ForEach-Object { Write-Host " - $($_.FullName)" }
+          # Collect every .app file (any folder depth) into one flat folder
+          New-Item -ItemType Directory -Force package/apps | Out-Null
+          $apps = Get-ChildItem extracted -Recurse -Filter *.app
+          if (-not $apps) { throw "No .app files found in the release zip" }
+          $apps | Copy-Item -Destination package/apps
+          Write-Host "Found $($apps.Count) app(s):"
+          $apps | ForEach-Object { Write-Host "  $($_.Name)" }
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
+      - name: Set up NuGet CLI
+        uses: NuGet/setup-nuget@v2
 
-      - name: Pack NuGet package
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.rel.outputs.version }}
+      - name: Create package
         run: |
-          New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
-          nuget pack "nuget\Commerce365.Magento.nuspec" -Version "$env:VERSION" -BasePath "$env:GITHUB_WORKSPACE" -OutputDirectory "artifacts"
-          if ($LASTEXITCODE -ne 0) { throw "nuget pack failed." }
+          $nuspec = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+            <metadata>
+              <id>$env:PACKAGE_ID</id>
+              <version>${{ steps.release.outputs.version }}</version>
+              <authors>${{ github.repository_owner }}</authors>
+              <description>Business Central extensions from release ${{ steps.release.outputs.tag }} of ${{ github.repository }}</description>
+              <repository type="git" url="https://github.com/${{ github.repository }}" />
+            </metadata>
+            <files>
+              <file src="apps\*.app" target="apps" />
+            </files>
+          </package>
+          "@
+          Set-Content package/package.nuspec $nuspec -Encoding utf8
+          nuget pack package/package.nuspec -OutputDirectory out -NoPackageAnalysis
 
-      - name: Push to GitHub Packages (Organisation feed)
-        shell: pwsh
-        env:
-          ORG: "NVision-Commerce-Solutions"
-          API_KEY: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push to GitHub Packages
         run: |
-          $source = "https://nuget.pkg.github.com/$env:ORG/index.json"
-          foreach ($pkg in Get-ChildItem "artifacts" -Filter *.nupkg) {
-            dotnet nuget push $pkg.FullName --source $source --api-key $env:API_KEY --skip-duplicate
-            if ($LASTEXITCODE -ne 0) { throw "Push failed for $($pkg.Name)" }
-          }
+          dotnet nuget push "out/*.nupkg" --source $env:FEED_URL --api-key $env:GH_TOKEN --skip-duplicate
