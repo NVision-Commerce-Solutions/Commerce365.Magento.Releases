@@ -141,9 +141,6 @@ To get notified of new versions, click **Watch → Custom → Releases** at the 
 
 When you report an issue, include the Business Central version, the Commerce 365 version and your Magento version. Since version 102.1, the **Create support file** action on Synchronization Log Entries generates a ZIP with the request, response and system information, with sensitive values removed. Attaching it speeds up diagnosis considerably.
 
-> [!CAUTION]
-> This repository is public. Never post license keys, credentials, access tokens or customer data in issues.
-
 ## License
 
 Commerce 365 for Magento is commercial software from **NVision Commerce Solutions B.V.** Using it requires a valid license agreement with NVision. Downloading packages from this repository grants no license. For licensing questions, see the [product page](https://n.vision/products/commerce-365-for-magento/).
