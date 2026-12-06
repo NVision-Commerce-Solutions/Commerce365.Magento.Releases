@@ -10,7 +10,7 @@
 
 [Releases](https://github.com/NVision-Commerce-Solutions/Commerce365.Magento.Releases/releases) ·
 [Release notes archive](https://nvision.freshdesk.com/support/solutions/folders/80000693419) ·
-[Product page](https://n.vision/products/commerce-365-for-magento/) ·
+[Product page](https://n.vision/products/commerce-365-for-magento/)
 
 </div>
 
