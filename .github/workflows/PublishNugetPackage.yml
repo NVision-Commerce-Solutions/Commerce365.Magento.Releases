@@ -14,7 +14,7 @@ permissions:
 
 env:
   # Package name in GitHub Packages. Defaults to the repository name; change if you like.
-  PACKAGE_ID: ${{ github.event.repository.name }}
+  PACKAGE_ID: Commerce365.Magento
   FEED_URL: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
