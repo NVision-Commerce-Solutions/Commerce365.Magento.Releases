@@ -24,7 +24,6 @@ This repository is the public distribution point for the product. It holds:
 
 - **On-premises runtime packages** for every supported Business Central version, published as [GitHub Releases](https://github.com/NVision-Commerce-Solutions/Commerce365.Magento.Releases/releases).
 - **A NuGet feed** with the same packages, for automated deployments and CI/CD pipelines.
-- **The public issue tracker** for feature requests.
 
 > [!NOTE]
 > The source code of Commerce 365 for Magento is not in this repository. The packages here are runtime packages for Business Central **on-premises** installations.
