@@ -37,42 +37,47 @@ jobs:
             $tag = gh release view --repo '${{ github.repository }}' --json tagName --jq .tagName
           }
           if (-not $tag) { throw "No release found in ${{ github.repository }}" }
-          $version = $tag -replace '^v', ''   # v1.2.3 -> 1.2.3
+          $version = $tag -replace '^v', '' -replace '-BC\d+$', ''   # v1.2.3 or v1.2.3-BC29 -> 1.2.3
           "tag=$tag"         >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Publishing release $tag as package version $version"
+          Write-Host "Publishing release $tag as package version $version-BC<nn>"
 
-      - name: Download and extract the release zip
+      - name: Download and extract the release zips
         run: |
           gh release download '${{ steps.release.outputs.tag }}' --repo '${{ github.repository }}' --pattern '*.zip' --dir download
           $zips = Get-ChildItem download -Filter *.zip
           if (-not $zips) { throw "Release ${{ steps.release.outputs.tag }} has no .zip asset" }
 
+          # A release holds one zip per Business Central major version. Each zip becomes its own package.
           foreach ($zip in $zips) {
-            Expand-Archive $zip.FullName -DestinationPath "extracted/$($zip.BaseName)" -Force
-          }
+            if ($zip.Name -notmatch '\.BC(\d+)\.') { throw "Cannot find the Business Central version in the name of $($zip.Name)" }
+            $bc = "BC$($Matches[1])"
+            Expand-Archive $zip.FullName -DestinationPath "extracted/$bc" -Force
 
-          # Collect every .app file (any folder depth) into one flat folder
-          New-Item -ItemType Directory -Force package/apps | Out-Null
-          $apps = Get-ChildItem extracted -Recurse -Filter *.app
-          if (-not $apps) { throw "No .app files found in the release zip" }
-          $apps | Copy-Item -Destination package/apps
-          Write-Host "Found $($apps.Count) app(s):"
-          $apps | ForEach-Object { Write-Host "  $($_.Name)" }
+            # Collect every .app file (any folder depth) into one flat folder
+            New-Item -ItemType Directory -Force "package/$bc/apps" | Out-Null
+            $apps = @(Get-ChildItem "extracted/$bc" -Recurse -Filter *.app)
+            if (-not $apps) { throw "No .app files found in $($zip.Name)" }
+            $apps | Copy-Item -Destination "package/$bc/apps"
+            Write-Host "Found $($apps.Count) app(s) for ${bc}:"
+            $apps | ForEach-Object { Write-Host "  $($_.Name)" }
+          }
 
       - name: Set up NuGet CLI
         uses: NuGet/setup-nuget@v2
 
-      - name: Create package
+      - name: Create packages
         run: |
-          $nuspec = @"
+          foreach ($folder in Get-ChildItem package -Directory) {
+            $bc = $folder.Name
+            $nuspec = @"
           <?xml version="1.0" encoding="utf-8"?>
           <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
             <metadata>
               <id>$env:PACKAGE_ID</id>
-              <version>${{ steps.release.outputs.version }}</version>
+              <version>${{ steps.release.outputs.version }}-$bc</version>
               <authors>${{ github.repository_owner }}</authors>
-              <description>Business Central extensions from release ${{ steps.release.outputs.tag }} of ${{ github.repository }}</description>
+              <description>Business Central extensions for $bc from release ${{ steps.release.outputs.tag }} of ${{ github.repository }}</description>
               <repository type="git" url="https://github.com/${{ github.repository }}" />
             </metadata>
             <files>
@@ -80,14 +85,15 @@ jobs:
             </files>
           </package>
           "@
-          Set-Content package/package.nuspec $nuspec -Encoding utf8
-          nuget pack package/package.nuspec -OutputDirectory "$PWD\out" -NoPackageAnalysis
-          if ($LASTEXITCODE -ne 0) { throw "nuget pack failed" }
+            Set-Content "$($folder.FullName)/package.nuspec" $nuspec -Encoding utf8
+            nuget pack "$($folder.FullName)/package.nuspec" -OutputDirectory "$PWD\out" -NoPackageAnalysis
+            if ($LASTEXITCODE -ne 0) { throw "nuget pack failed for $bc" }
+          }
 
       - name: Push to GitHub Packages
         run: |
           $packages = Get-ChildItem "$PWD\out" -Filter *.nupkg -ErrorAction SilentlyContinue
-          if (-not $packages) { throw "No .nupkg found in $PWD\out - check the 'Create package' step log" }
+          if (-not $packages) { throw "No .nupkg found in $PWD\out - check the 'Create packages' step log" }
           foreach ($pkg in $packages) {
             Write-Host "Pushing $($pkg.Name)"
             dotnet nuget push $pkg.FullName --source $env:FEED_URL --api-key $env:GH_TOKEN --skip-duplicate

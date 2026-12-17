@@ -40,25 +40,28 @@ This repository is the public distribution point for the product. It holds:
 
 ## Supported Business Central versions
 
-Commerce 365 for Magento is released for several Business Central major versions. Each release is built for one specific version, shown in its title and tag (for example `-BC29`). See [Releases](https://github.com/NVision-Commerce-Solutions/Commerce365.Magento.Releases/releases) for the versions currently available.
+Commerce 365 for Magento is released for several Business Central major versions. Each release contains one zip per supported version, shown in the file name (for example `BC29`). See [Releases](https://github.com/NVision-Commerce-Solutions/Commerce365.Magento.Releases/releases) for the versions currently available.
 
 ## Downloading a release
 
 1. Open [Releases](https://github.com/NVision-Commerce-Solutions/Commerce365.Magento.Releases/releases).
-2. Pick the release that matches **your Business Central major version**. Release titles and tags state it, for example `Business Central 29 - on-premises - v102.1.938.0` with tag `v102.1.938.0-BC29`.
-3. Download the zip under **Assets**. Assets follow this naming pattern:
+2. Pick the Commerce 365 version you want to install.
+3. Under **Assets**, download the zip that matches **your Business Central major version**. Assets follow this naming pattern:
 
    ```text
    Commerce.365.for.Magento.BC<major>.RunTime.v<version>.zip
    ```
 
 > [!IMPORTANT]
-> Packages are compiled for one specific Business Central major version and will not install on another. Always match the `BC<major>` suffix to your environment.
+> Packages are compiled for one specific Business Central major version and will not install on another. Always match the `BC<major>` part of the file name to your environment.
 
-You can also download from the command line with the [GitHub CLI](https://cli.github.com/):
+> [!NOTE]
+> Up to version 102.3.974, every Business Central major version has its own release, with the version in the title and tag (for example `v102.3.974.0-BC29`).
+
+You can also download from the command line with the [GitHub CLI](https://cli.github.com/). Replace `<version>` with the release version, and `BC29` with your Business Central version:
 
 ```powershell
-gh release download v102.1.938.0-BC29 --repo NVision-Commerce-Solutions/Commerce365.Magento.Releases --pattern "*.zip"
+gh release download "v<version>" --repo NVision-Commerce-Solutions/Commerce365.Magento.Releases --pattern "*.BC29.*.zip"
 ```
 
 ### Tags and versioning
@@ -66,13 +69,13 @@ gh release download v102.1.938.0-BC29 --repo NVision-Commerce-Solutions/Commerce
 | Part | Example | Meaning |
 | :--- | :------ | :------ |
 | `v<major>.<minor>.<build>.0` | `v102.1.938.0` | Commerce 365 for Magento version |
-| `-BC<nn>` | `-BC29` | Target Business Central major version |
+| `-BC<nn>` | `-BC29` | Target Business Central major version. Only in release tags up to 102.3.974, and in NuGet package versions |
 
-The same Commerce 365 version is usually released for several Business Central versions at once.
+The same Commerce 365 version is usually released for several Business Central versions at once, as separate zips in one release.
 
 ### Retention
 
-This repository keeps only the **the most recent releases per Business Central major version**. Older release notes stay available in the release notes archive.
+This repository keeps only **the most recent releases**. Older release notes stay available in the release notes archive.
 
 ## Installing on Business Central on-premises
 
@@ -100,14 +103,14 @@ Things to keep in mind:
 
 ## Using the NuGet feed
 
-Releases are also available from GitHub Packages as the NuGet package [`Commerce365.Magento`](https://github.com/orgs/NVision-Commerce-Solutions/packages/nuget/package/Commerce365.Magento). It is handy for scripted deployments, Docker-based BC containers and CI/CD pipelines.
+Releases are also available from GitHub Packages as the NuGet package [`Commerce365.Magento`](https://github.com/orgs/NVision-Commerce-Solutions/packages/nuget/package/Commerce365.Magento). Each Business Central major version has its own package version. It is handy for scripted deployments, Docker-based BC containers and CI/CD pipelines.
 
 | | |
 | :--- | :--- |
 | **Feed URL** | `https://nuget.pkg.github.com/NVision-Commerce-Solutions/index.json` |
 | **Package ID** | `Commerce365.Magento` |
 | **Version format** | `<major>.<minor>.<build>-BC<nn>`, for example `102.1.938-BC29` |
-| **Contents** | All `.app` files of the release, in the `apps/` folder of the package |
+| **Contents** | All `.app` files for that Business Central version, in the `apps/` folder of the package |
 
 GitHub Packages requires authentication, even for public packages. Use a GitHub [personal access token (classic)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry#authenticating-to-github-packages) with the `read:packages` scope:
 
